@@ -1,0 +1,18 @@
+# The theme the HUD loads from this folder once the mod is on (mod.toml names it in [ui] theme). It stands on the
+# default theme and changes only what it names:
+# - tokens.css: the colours and sizes of this theme, as CSS custom properties;
+# - panel.css: the look of the panel part, with its CSS keyframe animations;
+# - panel.html: the part itself, placed in the HUD's "panel" slot.
+# While you edit, run the game with AVENUE_HTML_UI_DIR=<this folder>: the HUD reloads the theme when a file changes.
+# The id is the mod's id, so the part sees that mod's public data as `mod`.
+id = "@@id@@"
+name = "@@name@@"
+version = "0.0.1"
+kind = "ui-theme"
+extends = "default"
+css = ["tokens.css", "panel.css"]
+
+# One table per part. The slots: @@slots@@.
+[[ui.fragment]]
+slot = "panel"
+entry = "panel.html"

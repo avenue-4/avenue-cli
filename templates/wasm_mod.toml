@@ -1,0 +1,35 @@
+# The manifest. Required: id, name, version, api, kind. Unknown fields are errors.
+id = "@@id@@"
+name = "@@name@@"
+version = "0.0.1"
+api = "@@api_line@@"                     # the API line the game serves; a manifest for another line is refused
+kind = "wasm"
+description = "@@name@@: a code mod made with `avenue mod new`."
+# Default deny: the mod gets only the capabilities listed here, and none at all without the line or with
+# `capabilities = []`. The player sees the list before install; keep only what the code uses (this example's
+# panel, free camera, middle-drag input and post shader).
+capabilities = ["ui", "camera", "input", "shaders"]
+
+# Open source. A code mod (kind "wasm") is published with a public https:// source repository and an
+# OSI license; a content mod (.dat files, lots, textures, themes) may stay closed. These are not manifest fields:
+# set `license` and `repository` in Cargo.toml, keep a LICENSE file in the repository and give both on the upload
+# form.
+
+# The code is mod.wasm (`avenue mod build`), run in the game's sandbox. Optional: pin it with its SHA-256, which
+# `avenue mod pack` prints; the game then refuses a mod.wasm with any other hash.
+[wasm]
+# sha256 = "<64 lowercase hex digits>"
+
+[settings.enabled_hud]
+kind = "bool"
+default = true
+
+[settings.speed]
+kind = "float"
+default = 1.0
+min = 0.25
+max = 4.0
+
+[[shader]]
+slot = "post"
+file = "shaders/example.wgsl"

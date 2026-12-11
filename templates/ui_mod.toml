@@ -1,0 +1,19 @@
+# The manifest. Required: id, name, version, api, kind. Unknown fields are errors.
+id = "@@id@@"
+name = "@@name@@"
+version = "0.0.1"
+api = "@@api_line@@"                     # the API line the game serves; a manifest for another line is refused
+kind = "content"                       # no code: the HUD reads the HTML and CSS in ui/ as written
+description = "@@name@@: a HUD theme made with `avenue mod new --template ui`."
+# Default deny: the mod gets only the capabilities listed here. A [ui] section needs "ui"; a theme needs nothing
+# else.
+capabilities = ["ui"]
+
+# Open source is optional here. A UI mod is content: it may stay closed or be open source, under any license. A
+# license and a source repository are not manifest fields: give them on the registry's upload form (README.md keeps
+# a note of them).
+
+# The HUD theme this mod turns on. Not a built-in theme (@@builtin_themes@@), so the game looks for its files in
+# ui/@@id@@/, theme/@@id@@/, theme/ and ui/, in that order: here ui/theme.toml.
+[ui]
+theme = "@@id@@"

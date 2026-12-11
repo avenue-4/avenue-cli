@@ -1,0 +1,24 @@
+[package]
+name = "@@crate@@"
+version = "0.0.1"
+edition = "2024"
+publish = false
+# The registry publishes a code mod only with an OSI license and a public https:// source repository.
+@@license_line@@
+@@repository_line@@
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+avenue-mod-api = @@api_dependency@@
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# A mod is its own workspace: it builds without the game's.
+[workspace]

@@ -1,0 +1,13 @@
+/* The design tokens of @@html_name@@: CSS custom properties every stylesheet and part of the HUD reads with var().
+   Each falls back on the default theme's own token (--mat, --mat-low, --edge, --ink), so the part matches the HUD until
+   you change it. */
+:root {
+  --@@css@@-face: var(--mat, rgb(38, 45, 60));
+  --@@css@@-face-low: var(--mat-low, rgb(30, 36, 48));
+  --@@css@@-edge: var(--edge, rgba(255, 255, 255, 0.18));
+  --@@css@@-ink: var(--ink, #f1ecdf);
+  --@@css@@-ink-dim: var(--label-dim, #8d95a3);
+  --@@css@@-lamp: #ffb547;
+  --@@css@@-lamp-glow: rgba(255, 181, 71, 0.55);
+  --@@css@@-fillet: 10px;
+}
