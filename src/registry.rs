@@ -199,13 +199,8 @@ pub fn oauth_request(registry: &str, url: &str, form: Option<&[(&str, &str)]>) -
     }
 }
 
-/// A `multipart/form-data` body: one part per text field, then one `file_field` part per (name, bytes).
-pub fn multipart_body(
-    fields: &[(&str, String)],
-    files: &[(String, Vec<u8>)],
-    boundary: &str,
-    file_field: &str,
-) -> Vec<u8> {
+/// A `multipart/form-data` body: one part per text field, then one part per (field, file name, bytes).
+pub fn multipart_body(fields: &[(&str, String)], files: &[(&str, String, Vec<u8>)], boundary: &str) -> Vec<u8> {
     let quoted = |t: &str| t.replace('\\', "\\\\").replace('"', "\\\"").replace(['\r', '\n'], " ");
     let mut out = Vec::new();
     for (key, value) in fields {
@@ -219,7 +214,7 @@ pub fn multipart_body(
         out.extend_from_slice(value.as_bytes());
         out.extend_from_slice(b"\r\n");
     }
-    for (name, data) in files {
+    for (file_field, name, data) in files {
         out.extend_from_slice(
             format!(
                 "--{boundary}\r\nContent-Disposition: form-data; name=\"{}\"; filename=\"{}\"\r\nContent-Type: application/octet-stream\r\n\r\n",
@@ -240,13 +235,12 @@ pub fn upload(
     path: &str,
     token: &str,
     fields: &[(&str, String)],
-    files: &[(String, Vec<u8>)],
-    file_field: &str,
+    files: &[(&str, String, Vec<u8>)],
 ) -> Result<(u16, Json), Unreachable> {
     let mut nonce = [0u8; 16];
     rand::thread_rng().fill_bytes(&mut nonce);
     let boundary = format!("avenue-{}", hex(&nonce));
-    let data = multipart_body(fields, files, &boundary, file_field);
+    let data = multipart_body(fields, files, &boundary);
     let req = agent()
         .post(&format!("{registry}{CLI_API}{path}"))
         .set("Authorization", &format!("Bearer {token}"));
@@ -1035,9 +1029,8 @@ pub mod tests {
     fn multipart_layout() {
         let body = multipart_body(
             &[("mod_id", "x".into())],
-            &[("a\"b.tar.gz".into(), b"DATA".to_vec())],
+            &[("archive", "a\"b.tar.gz".into(), b"DATA".to_vec())],
             "BOUND",
-            "archive",
         );
         let text = String::from_utf8(body).unwrap();
         assert_eq!(

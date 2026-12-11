@@ -885,6 +885,33 @@ pub fn cmd_publish(root: &Path, opts: &Options) -> i32 {
     let Some(plan) = publish_gate(root, opts.repo, opts.dry_run) else {
         return 1;
     };
+    // A WASM mod is compiled here, on the publisher's machine: the registry publishes this module and builds
+    // nothing. It is built before the source is packed, so the archive carries the mod.toml [wasm] sha256 it updates.
+    let module = if plan.kind == "wasm" {
+        println!(
+            "Compiling {} {} (cargo build --release --target wasm32-unknown-unknown --locked)...",
+            plan.mod_id, plan.version
+        );
+        let Some(path) = crate::project::build_wasm(root, true, true, false) else {
+            eprintln!(
+                "{} {} did not compile: nothing was published.",
+                plan.mod_id, plan.version
+            );
+            return 1;
+        };
+        match std::fs::read(&path) {
+            Ok(code) => {
+                println!("  ok    {} ({} bytes)", path.display(), code.len());
+                Some(code)
+            }
+            Err(e) => {
+                eprintln!("Cannot read {}: {e}", path.display());
+                return 1;
+            }
+        }
+    } else {
+        None
+    };
     let archive = match pack_source(root) {
         Ok((a, _, _)) => a,
         Err(e) => {
@@ -986,8 +1013,11 @@ pub fn cmd_publish(root: &Path, opts: &Options) -> i32 {
     if let Some(o) = owner {
         fields.push(("owner", o));
     }
-    let files = [(format!("{}-{}.tar.gz", plan.mod_id, plan.version), archive)];
-    let (status, published) = match registry::upload(&registry, "/publish", &token, &fields, &files, "archive") {
+    let mut files = vec![("archive", format!("{}-{}.tar.gz", plan.mod_id, plan.version), archive)];
+    if let Some(code) = module {
+        files.push(("wasm", format!("{}.wasm", plan.mod_id), code));
+    }
+    let (status, published) = match registry::upload(&registry, "/publish", &token, &fields, &files) {
         Ok(r) => r,
         Err(e) => {
             eprintln!("{e}");
