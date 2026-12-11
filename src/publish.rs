@@ -386,7 +386,11 @@ fn choose_owner(registry: &str, token: &str) -> Result<Option<String>, i32> {
     println!("Who owns the mod if it is new? An existing mod keeps its owner: this choice never changes it.");
     println!(
         "  1) {OWNER_PERSONAL}  your account{}",
-        if username.is_empty() { String::new() } else { format!(" ({username})") }
+        if username.is_empty() {
+            String::new()
+        } else {
+            format!(" ({username})")
+        }
     );
     for (i, (slug, name)) in teams.iter().enumerate() {
         println!("  {}) {slug}  team {name}", i + 2);
@@ -405,10 +409,7 @@ fn choose_owner(registry: &str, token: &str) -> Result<Option<String>, i32> {
         }
         match owner_choice(&answer, &teams) {
             Ok(owner) => return Ok(owner),
-            Err(()) => eprintln!(
-                "{} is not one of the choices.",
-                repr_str(&printable(&answer, 60))
-            ),
+            Err(()) => eprintln!("{} is not one of the choices.", repr_str(&printable(&answer, 60))),
         }
     }
     eprintln!("No owner chosen: nothing was published. Pass --owner {OWNER_PERSONAL}|TEAM_SLUG to skip the question.");
@@ -810,6 +811,42 @@ pub fn wait_for_build(registry: &str, token: &str, build_id: &str, interval: Dur
     0
 }
 
+/// The version of the Creator terms a preflight answer asks the account to accept (its `terms`), if any.
+pub fn terms_to_accept(answer: &Json) -> Option<String> {
+    let version = answer.get("terms")?.get("version")?.as_str()?.trim();
+    (!version.is_empty() && version.len() <= 16).then(|| version.to_owned())
+}
+
+/// Shows the Creator terms the registry asks for and whether they are accepted: `yes` (`--yes`) accepts them,
+/// a terminal asks, anything else declines.
+fn accept_terms(answer: &Json, yes: bool) -> bool {
+    let terms = answer.get("terms").cloned().unwrap_or(Value::Null);
+    let version = terms.get("version").and_then(Value::as_str).unwrap_or("");
+    let url = terms.get("url").and_then(Value::as_str).unwrap_or("");
+    let rule = "=".repeat(78);
+    println!("{rule}");
+    println!(
+        "Publishing on Avenue needs the Avenue Creator terms of {version}, once per account (and again when they change)."
+    );
+    if !url.is_empty() {
+        println!("Read them at {url}");
+    }
+    println!("{rule}");
+    if yes {
+        println!("--yes: accepting the Avenue Creator terms of {version}.");
+        return true;
+    }
+    if !registry::interactive() {
+        eprintln!("No terminal to accept them: run `avenue mod publish` at a terminal, or pass --yes to accept them.");
+        return false;
+    }
+    print!("Do you accept the Avenue Creator terms of {version}? [y/N]: ");
+    let _ = std::io::stdout().flush();
+    let mut reply = String::new();
+    let _ = std::io::stdin().read_line(&mut reply);
+    matches!(reply.trim().to_lowercase().as_str(), "y" | "yes")
+}
+
 fn confirm(plan: &Plan) -> bool {
     let rule = "=".repeat(78);
     println!("{rule}");
@@ -878,8 +915,8 @@ pub fn cmd_publish(root: &Path, opts: &Options) -> i32 {
         "Asking {registry} whether {} {} can be published...",
         plan.mod_id, plan.version
     );
-    let body = plan.payload(owner.as_deref());
-    let (status, answer) = match registry::request(&registry, "POST", "/preflight", Some(&token), Some(&body)) {
+    let mut body = plan.payload(owner.as_deref());
+    let (mut status, mut answer) = match registry::request(&registry, "POST", "/preflight", Some(&token), Some(&body)) {
         Ok(r) => r,
         Err(e) => {
             eprintln!("{e}");
@@ -888,6 +925,27 @@ pub fn cmd_publish(root: &Path, opts: &Options) -> i32 {
     };
     if let Some(code) = refusal(&registry, status, &answer, "preflight", &plan) {
         return code;
+    }
+    // The first publish of an account: the registry asks for its Creator terms; accept them here and ask again.
+    if let Some(version) = terms_to_accept(&answer) {
+        if !accept_terms(&answer, opts.yes) {
+            eprintln!("The Avenue Creator terms were not accepted: nothing was published.");
+            return 1;
+        }
+        body["accept_terms"] = Value::String(version);
+        (status, answer) = match registry::request(&registry, "POST", "/preflight", Some(&token), Some(&body)) {
+            Ok(r) => r,
+            Err(e) => {
+                eprintln!("{e}");
+                return 1;
+            }
+        };
+        if let Some(code) = refusal(&registry, status, &answer, "preflight", &plan) {
+            return code;
+        }
+        if terms_to_accept(&answer).is_none() {
+            println!("Avenue Creator terms accepted.");
+        }
     }
     let blocking = show_preflight(&answer);
     if !blocking.is_empty() {
@@ -1093,6 +1151,21 @@ mod tests {
             br#"{"checks": [{"id": "a", "ok": true, "code": "nope"}, {"id": "v", "ok": false, "code": "version_exists"}]}"#,
         );
         assert_eq!(error_code(&body), "version_exists");
+    }
+
+    #[test]
+    fn terms_version_of_a_preflight() {
+        let body: Json =
+            serde_json::from_str(r#"{"terms": {"version": "2026-12-09", "url": "https://x/terms"}}"#).unwrap();
+        assert_eq!(terms_to_accept(&body).as_deref(), Some("2026-12-09"));
+        for none in [
+            r#"{}"#,
+            r#"{"terms": null}"#,
+            r#"{"terms": {"version": ""}}"#,
+            r#"{"terms": {"version": 3}}"#,
+        ] {
+            assert_eq!(terms_to_accept(&serde_json::from_str(none).unwrap()), None, "{none}");
+        }
     }
 
     #[test]

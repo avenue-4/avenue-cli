@@ -33,17 +33,24 @@ Code mods also need Rust and the wasm target: `rustup target add wasm32-unknown-
 
     avenue mod login                          # browser sign-in (OAuth + PKCE); --token <t>|- for CI/SSH
     avenue mod whoami                         # account, 2FA, GitHub, teams you can publish for
-    avenue mod publish --dry-run              # every check, local and on the registry
+    avenue mod publish --dry-run              # every check, local and on the registry (first time: Creator terms)
     avenue mod publish --wait                 # upload the source, follow the build
     avenue mod publish --owner <team-slug>    # a new mod owned by a team (or --owner personal)
     avenue mod logout
 
     avenue mod test --e2e --engine <checkout> # Lua scenarios on the headless game (or $AVENUE_ENGINE)
     avenue ui preview --engine <checkout> -- --scene city
-    avenue self update
+    avenue self-update                        # this version, the latest, and install it (--check: only look)
     avenue --version
 
 `check`, `pack` and `publish` take `--path <subdir>` for a mod inside a larger repository.
+
+### Updates
+
+After a command, at a terminal, `avenue` says `Update available` when a newer release is out (checked at most once
+a day; `AVENUE_UPDATE_CHECK=0` or `CI` turn it off). `avenue self-update` downloads it from the install scripts'
+folder (`$AVENUE_CLI_BASE_URL`, default `https://avenue4.dev/cli/latest/`), checks its `.sha256` and replaces the
+running binary. A release puts `VERSION` (one line, the version) in that folder next to the archives.
 
 ### Registry and credentials
 

@@ -5,6 +5,7 @@ mod engine;
 mod project;
 mod publish;
 mod registry;
+mod update;
 mod util;
 
 use clap::{Args, Parser, Subcommand};
@@ -26,9 +27,19 @@ enum Top {
     /// HUD tools of an engine checkout: preview
     #[command(subcommand)]
     Ui(UiCmd),
-    /// The CLI itself
+    /// The CLI itself: update
     #[command(name = "self", subcommand)]
     SelfCmd(SelfCmd),
+    /// Show this version and the latest release, and install it when it is newer
+    #[command(name = "self-update")]
+    SelfUpdate(UpdateArgs),
+}
+
+#[derive(Args)]
+struct UpdateArgs {
+    /// Only show whether an update is available
+    #[arg(long)]
+    check: bool,
 }
 
 #[derive(Args)]
@@ -169,7 +180,7 @@ enum ModCmd {
         repo: Option<String>,
         #[command(flatten)]
         registry: RegistryArg,
-        /// Publish without the confirmation prompt
+        /// Publish without the confirmation prompt (on a first publish, this also accepts the Creator terms)
         #[arg(long, short = 'y')]
         yes: bool,
         /// Follow the build to its end (default: on at a terminal)
@@ -200,8 +211,8 @@ enum UiCmd {
 
 #[derive(Subcommand)]
 enum SelfCmd {
-    /// Update the CLI to the latest release
-    Update,
+    /// Update the CLI to the latest release (same as `avenue self-update`)
+    Update(UpdateArgs),
 }
 
 /// Why `--path` cannot name a folder inside the repository, or None.
@@ -307,20 +318,9 @@ fn cmd_check(root: &Path) -> i32 {
     0
 }
 
-fn cmd_self_update() -> i32 {
-    println!("avenue {} ({})", env!("CARGO_PKG_VERSION"), std::env::consts::OS);
-    println!("Self-update is not built in yet. To update, run the install script again:");
-    if cfg!(windows) {
-        println!("  irm https://avenue4.dev/cli/install.ps1 | iex");
-    } else {
-        println!("  curl -fsSL https://avenue4.dev/cli/install.sh | sh");
-    }
-    0
-}
-
 fn run(cli: Cli) -> i32 {
     match cli.command {
-        Top::SelfCmd(SelfCmd::Update) => cmd_self_update(),
+        Top::SelfCmd(SelfCmd::Update(a)) | Top::SelfUpdate(a) => update::cmd_self_update(a.check),
         Top::Ui(UiCmd::Preview { engine, args }) => engine::cmd_ui_preview(engine.as_deref(), &args),
         Top::Mod(cmd) => match cmd {
             ModCmd::New {
@@ -435,7 +435,14 @@ fn run(cli: Cli) -> i32 {
 }
 
 fn main() {
-    std::process::exit(run(Cli::parse()));
+    update::clean_leftover();
+    let cli = Cli::parse();
+    let updating = matches!(cli.command, Top::SelfUpdate(_) | Top::SelfCmd(_));
+    let code = run(cli);
+    if !updating {
+        update::notice();
+    }
+    std::process::exit(code);
 }
 
 #[cfg(test)]
@@ -466,14 +473,28 @@ mod tests {
             })
         ));
         let cli = Cli::try_parse_from(["avenue", "mod", "publish", "--owner", "Personal"]).unwrap();
-        assert!(matches!(cli.command, Top::Mod(ModCmd::Publish { ref owner, .. }) if owner.as_deref() == Some("personal")));
+        assert!(
+            matches!(cli.command, Top::Mod(ModCmd::Publish { ref owner, .. }) if owner.as_deref() == Some("personal"))
+        );
         let cli = Cli::try_parse_from(["avenue", "mod", "publish", "--owner", "orbit-team"]).unwrap();
-        assert!(matches!(cli.command, Top::Mod(ModCmd::Publish { ref owner, .. }) if owner.as_deref() == Some("orbit-team")));
+        assert!(
+            matches!(cli.command, Top::Mod(ModCmd::Publish { ref owner, .. }) if owner.as_deref() == Some("orbit-team"))
+        );
         let cli = Cli::try_parse_from(["avenue", "mod", "publish"]).unwrap();
         assert!(matches!(cli.command, Top::Mod(ModCmd::Publish { owner: None, .. })));
         assert!(Cli::try_parse_from(["avenue", "mod", "publish", "--owner", "bad slug"]).is_err());
         let cli = Cli::try_parse_from(["avenue", "ui", "preview", "--scene", "x"]).unwrap();
         assert!(matches!(cli.command, Top::Ui(UiCmd::Preview { ref args, .. }) if args == &["--scene", "x"]));
         assert!(Cli::try_parse_from(["avenue", "mod", "watch", "--interval", "0"]).is_err());
+        assert!(matches!(
+            Cli::try_parse_from(["avenue", "self-update", "--check"])
+                .unwrap()
+                .command,
+            Top::SelfUpdate(UpdateArgs { check: true })
+        ));
+        assert!(matches!(
+            Cli::try_parse_from(["avenue", "self", "update"]).unwrap().command,
+            Top::SelfCmd(SelfCmd::Update(UpdateArgs { check: false }))
+        ));
     }
 }

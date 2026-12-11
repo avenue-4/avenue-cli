@@ -83,8 +83,104 @@ fn version_and_self_update() {
     let home = tempfile::tempdir().unwrap();
     let out = avenue(home.path()).arg("--version").output().unwrap();
     assert_eq!(text(&out).0.trim(), "avenue 0.0.1");
-    let out = avenue(home.path()).args(["self", "update"]).output().unwrap();
-    assert!(text(&out).0.contains("install.sh"));
+    // No release folder answers: the update says so and changes nothing.
+    let out = avenue(home.path())
+        .env("AVENUE_CLI_BASE_URL", "http://127.0.0.1:9/")
+        .args(["self", "update"])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    assert!(
+        text(&out).1.contains("Cannot find the latest release"),
+        "{:?}",
+        text(&out)
+    );
+}
+
+/// A release folder on 127.0.0.1: `VERSION` names `version`, the archive holds `binary`.
+fn release_folder(version: &'static str, binary: Vec<u8>) -> String {
+    use sha2::{Digest, Sha256};
+    let target = if cfg!(target_os = "macos") {
+        format!("{}-apple-darwin", std::env::consts::ARCH)
+    } else {
+        format!("{}-unknown-linux-musl", std::env::consts::ARCH)
+    };
+    let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+    {
+        let mut tar = tar::Builder::new(&mut gz);
+        let mut h = tar::Header::new_gnu();
+        h.set_size(binary.len() as u64);
+        h.set_mode(0o755);
+        h.set_cksum();
+        tar.append_data(&mut h, format!("avenue-{target}/avenue"), &binary[..])
+            .unwrap();
+        tar.finish().unwrap();
+    }
+    let archive = gz.finish().unwrap();
+    let sum = format!("{:x}  avenue-{target}.tar.gz\n", Sha256::digest(&archive));
+    let name = format!("/avenue-{target}.tar.gz");
+    let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
+    let addr = format!("http://{}/", server.server_addr().to_ip().unwrap());
+    std::thread::spawn(move || {
+        for req in server.incoming_requests() {
+            let url = req.url().to_owned();
+            let body: Vec<u8> = if url == "/VERSION" {
+                format!("{version}\n").into_bytes()
+            } else if url == name {
+                archive.clone()
+            } else if url == format!("{name}.sha256") {
+                sum.clone().into_bytes()
+            } else {
+                let _ = req.respond(tiny_http::Response::empty(404));
+                continue;
+            };
+            let _ = req.respond(tiny_http::Response::from_data(body));
+        }
+    });
+    addr
+}
+
+#[cfg(unix)]
+#[test]
+fn self_update_replaces_the_binary_and_commands_tell_about_updates() {
+    let home = tempfile::tempdir().unwrap();
+    let bin = home.path().join("avenue");
+    std::fs::copy(env!("CARGO_BIN_EXE_avenue"), &bin).unwrap();
+    let run = |args: &[&str], base: &str| {
+        let mut cmd = Command::new(&bin);
+        cmd.env("XDG_CONFIG_HOME", home.path().join("config"))
+            .env("AVENUE_CLI_BASE_URL", base)
+            .env("AVENUE_UPDATE_CHECK", "1")
+            .env_remove("CI")
+            .stdin(Stdio::null())
+            .args(args);
+        cmd.output().unwrap()
+    };
+
+    let same = release_folder("0.0.1", b"never".to_vec());
+    let out = run(&["self-update"], &same);
+    assert!(out.status.success(), "{:?}", text(&out));
+    assert!(text(&out).0.contains("avenue 0.0.1") && text(&out).0.contains("up to date"));
+
+    // A newer release: any command ends with the notice (the check is cached for a day per folder).
+    let newer = release_folder("0.0.2", b"#!/bin/sh\necho avenue 0.0.2\n".to_vec());
+    let out = run(&["mod", "check", "/nonexistent"], &newer);
+    assert!(
+        text(&out)
+            .1
+            .contains("Update available: avenue 0.0.1 -> 0.0.2. Run `avenue self-update`"),
+        "{:?}",
+        text(&out)
+    );
+    let out = run(&["self-update", "--check"], &newer);
+    assert!(text(&out).0.contains("Update available"), "{:?}", text(&out));
+    assert!(std::fs::read(&bin).unwrap().len() > 100); // --check installs nothing
+
+    let out = run(&["self-update"], &newer);
+    assert!(out.status.success(), "{:?}", text(&out));
+    assert!(text(&out).0.contains("Updated avenue 0.0.1 -> 0.0.2"));
+    let after = Command::new(&bin).output().unwrap();
+    assert_eq!(text(&after).0.trim(), "avenue 0.0.2");
 }
 
 #[test]
@@ -330,7 +426,15 @@ fn publish_sends_the_owner_only_when_given() {
     let (registry, seen) = publish_registry(201, r#"{"mod_url": "x/mods/demo"}"#, "{}");
     let out = avenue(home.path())
         .env("AVENUE_API_TOKEN", "ci-tok")
-        .args(["mod", "publish", "--dry-run", "--owner", "Personal", "--registry", &registry])
+        .args([
+            "mod",
+            "publish",
+            "--dry-run",
+            "--owner",
+            "Personal",
+            "--registry",
+            &registry,
+        ])
         .arg(&dir)
         .output()
         .unwrap();
@@ -378,13 +482,15 @@ fn publish_rejects_a_bad_owner_before_sending_anything() {
 #[test]
 fn whoami_lists_the_teams_one_can_publish_for() {
     let home = tempfile::tempdir().unwrap();
-    let (registry, _) = mock(Box::new(|_, url, _| match url {
+    let (registry, _) = mock(Box::new(|_, url, _| {
+        match url {
         "/api/v1/cli/whoami" => (
             200,
             r#"{"username": "ana", "two_factor_enabled": true, "publish_teams": [{"slug": "orbit-team", "name": "Orbit Team"}]}"#
                 .into(),
         ),
         _ => (404, "{}".into()),
+    }
     }));
     let out = avenue(home.path())
         .env("AVENUE_API_TOKEN", "tok-1")

@@ -39,7 +39,7 @@ pub fn is_loopback(host: &str) -> bool {
     host.eq_ignore_ascii_case("localhost") || host.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback())
 }
 
-fn safe_endpoint(value: &str) -> Option<url::Url> {
+pub fn safe_endpoint(value: &str) -> Option<url::Url> {
     let parsed = url::Url::parse(value).ok()?;
     let host = parsed.host_str()?.to_owned();
     if host.is_empty() || !parsed.username().is_empty() || parsed.password().is_some() {
@@ -1169,7 +1169,12 @@ pub mod tests {
     fn bodied_request_to_unsafe_destination_is_refused_before_sending() {
         // Refused locally: no connection is attempted for a plain-http remote host.
         let req = agent().post("http://avenue4.dev/oauth/token");
-        let err = send(DEFAULT_REGISTRY, req, Some(("application/x-www-form-urlencoded", b"a=b"))).unwrap_err();
+        let err = send(
+            DEFAULT_REGISTRY,
+            req,
+            Some(("application/x-www-form-urlencoded", b"a=b")),
+        )
+        .unwrap_err();
         assert!(err.0.contains("refusing to send"), "{err}");
     }
 }

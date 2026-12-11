@@ -32,6 +32,9 @@ tempfile = "3"
 
 [dev-dependencies]
 tiny_http = "0.12"
+sha2 = "0.10"
+flate2 = "1"
+tar = { version = "0.4", default-features = false }
 
 [profile.release]
 opt-level = "z"
