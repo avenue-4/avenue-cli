@@ -86,9 +86,24 @@ pub fn license_of_text(text: &str) -> String {
         return m[1].trim().to_owned();
     }
     let words = text.to_uppercase().split_whitespace().collect::<Vec<_>>().join(" ");
+    // The GNU licenses quote each other (the GPL's text names the LGPL and the AGPL): a file is the one it names first.
+    const GNU: &[(&str, &str)] = &[
+        ("AGPL-3.0-only", "GNU AFFERO GENERAL PUBLIC LICENSE"),
+        ("LGPL-3.0-only", "GNU LESSER GENERAL PUBLIC LICENSE"),
+        ("GPL-3.0-only", "GNU GENERAL PUBLIC LICENSE"),
+    ];
+    if let Some((_, id)) = GNU
+        .iter()
+        .filter_map(|(id, title)| words.find(title).map(|at| (at, *id)))
+        .min()
+    {
+        return if words.contains("VERSION 3") {
+            id.to_owned()
+        } else {
+            String::new()
+        };
+    }
     const PHRASES: &[(&str, &[&str])] = &[
-        ("LGPL-3.0-only", &["GNU LESSER GENERAL PUBLIC LICENSE", "VERSION 3"]),
-        ("GPL-3.0-only", &["GNU GENERAL PUBLIC LICENSE", "VERSION 3"]),
         ("Apache-2.0", &["APACHE LICENSE", "VERSION 2.0"]),
         ("MPL-2.0", &["MOZILLA PUBLIC LICENSE", "2.0"]),
         (
@@ -1156,6 +1171,20 @@ mod tests {
             "LGPL-3.0-only"
         );
         assert_eq!(license_of_text("all rights reserved"), "");
+    }
+
+    /// Behaviour: the GPL-3.0 text, which names the AGPL and the LGPL too, reads as the GPL; the LGPL and the AGPL
+    /// read as themselves. Why: every GPL-3.0 LICENSE was shown as LGPL-3.0-only.
+    #[test]
+    fn gnu_licenses_are_the_one_named_first() {
+        let gpl = "GNU GENERAL PUBLIC LICENSE Version 3, 29 June 2007 ... 13. Use with the GNU Affero General Public \
+                   License. ... use the GNU Lesser General Public License instead of this License.";
+        assert_eq!(license_of_text(gpl), "GPL-3.0-only");
+        assert_eq!(
+            license_of_text("GNU AFFERO GENERAL PUBLIC LICENSE Version 3 ... Use with the GNU General Public License."),
+            "AGPL-3.0-only"
+        );
+        assert_eq!(license_of_text("GNU GENERAL PUBLIC LICENSE Version 2, June 1991"), "");
     }
 
     #[test]
