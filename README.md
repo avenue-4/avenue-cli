@@ -17,7 +17,7 @@ The scripts download `avenue-<target>.tar.gz` (`.zip` on Windows) from `https://
 (override with `AVENUE_CLI_BASE_URL`), verify its `.sha256`, and install to `~/.avenue/bin`
 (`%LOCALAPPDATA%\Avenue\bin` on Windows; override with `AVENUE_INSTALL_DIR`). Add that folder to your `PATH`.
 
-From source: `cargo install --path .`
+From source: `cargo install --path .` (the CLI is not on crates.io).
 
 Code mods also need Rust and the wasm target: `rustup target add wasm32-unknown-unknown`.
 
@@ -34,7 +34,7 @@ Code mods also need Rust and the wasm target: `rustup target add wasm32-unknown-
     avenue mod login                          # browser sign-in (OAuth + PKCE); --token <t>|- for CI/SSH
     avenue mod whoami                         # account, 2FA, GitHub, teams you can publish for
     avenue mod publish --dry-run              # every check, local and on the registry (first time: Creator terms)
-    avenue mod publish --wait                 # upload the source, follow the build
+    avenue mod publish --wait                 # compile locally, upload module + source; published at once
     avenue mod publish --owner <team-slug>    # a new mod owned by a team (or --owner personal)
     avenue mod logout
 
@@ -44,6 +44,14 @@ Code mods also need Rust and the wasm target: `rustup target add wasm32-unknown-
     avenue --version
 
 `check`, `pack` and `publish` take `--path <subdir>` for a mod inside a larger repository.
+
+### Publishing
+
+For a `wasm` mod, `avenue mod publish` compiles the module on your computer
+(`cargo build --release --target wasm32-unknown-unknown --locked`) and uploads it with the source archive. The
+registry scans the module, packs it with the source and publishes the version at once: nothing is built on the
+server. `--wait` follows that short scan. The first publish (or `--dry-run`) of an account shows the Creator terms
+and asks `[y/N]`; `--yes` accepts them.
 
 ### Updates
 
