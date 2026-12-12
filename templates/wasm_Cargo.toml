@@ -3,7 +3,7 @@ name = "@@crate@@"
 version = "0.0.1"
 edition = "2024"
 publish = false
-# The registry publishes a code mod only with an OSI license and a public https:// source repository.
+# The mod's license (it matches the LICENSE file) and, optionally, where its source lives.
 @@license_line@@
 @@repository_line@@
 

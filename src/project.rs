@@ -108,7 +108,7 @@ fn next_steps(template: &str) -> &'static str {
 /// Where a scaffold takes the mod API crate from.
 #[derive(Clone, Debug, Default)]
 pub enum ApiSource {
-    /// `avenue-mod-api = "0.2"` from crates.io (the only form the registry builds).
+    /// `avenue-mod-api` from crates.io (the form a published mod uses).
     #[default]
     CratesIo,
     /// A git repository (engine development).

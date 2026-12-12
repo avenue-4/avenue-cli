@@ -10,10 +10,9 @@ description = "@@name@@: a code mod made with `avenue mod new`."
 # panel, free camera, middle-drag input and post shader).
 capabilities = ["ui", "camera", "input", "shaders"]
 
-# Open source. A code mod (kind "wasm") is published with a public https:// source repository and an
-# OSI license; a content mod (.dat files, lots, textures, themes) may stay closed. These are not manifest fields:
-# set `license` and `repository` in Cargo.toml, keep a LICENSE file in the repository and give both on the upload
-# form.
+# Open source. `avenue mod publish` compiles a code mod (kind "wasm") on your computer and uploads its whole
+# source with it, under the license in the LICENSE file (set `license` in Cargo.toml to match; `repository` there
+# is optional and shows on the mod's page).
 
 # The code is mod.wasm (`avenue mod build`), run in the game's sandbox. Optional: pin it with its SHA-256, which
 # `avenue mod pack` prints; the game then refuses a mod.wasm with any other hash.

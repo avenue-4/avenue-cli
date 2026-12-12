@@ -168,7 +168,7 @@ enum ModCmd {
         #[command(flatten)]
         registry: RegistryArg,
     },
-    /// Pack the mod's source into a .tar.gz, upload it, and follow the registry's build
+    /// Compile the mod, upload the module with its source, and follow the registry's checks
     Publish {
         #[command(flatten)]
         at: PathArgs,
@@ -183,10 +183,10 @@ enum ModCmd {
         /// Publish without the confirmation prompt (on a first publish, this also accepts the Creator terms)
         #[arg(long, short = 'y')]
         yes: bool,
-        /// Follow the build to its end (default: on at a terminal)
+        /// Follow the checks to their end (default: on at a terminal)
         #[arg(long, overrides_with = "no_wait")]
         wait: bool,
-        /// Do not follow the build
+        /// Do not follow the checks
         #[arg(long)]
         no_wait: bool,
         /// Who owns the mod if it is new: personal or a team slug (an existing mod keeps its owner). Default:
