@@ -377,7 +377,7 @@ fn publish_uploads_the_source_and_reports_a_failed_build() {
         .unwrap();
     let (stdout, stderr) = text(&out);
     assert_eq!(out.status.code(), Some(1), "{stdout}\n{stderr}");
-    assert!(stdout.contains("Build 7 queued"), "{stdout}");
+    assert!(stdout.contains("checking it:"), "{stdout}");
     assert!(stderr.contains("cargo failed"), "{stderr}");
     assert!(stderr.contains("error: boom"));
     assert!(stderr.contains("same version (0.0.1)"));
@@ -510,7 +510,7 @@ fn publish_explains_conflicts() {
     let home = tempfile::tempdir().unwrap();
     let dir = content_mod(home.path());
     for (code, expect) in [
-        ("build_in_progress", "still running; wait for it"),
+        ("build_in_progress", "still being checked; wait for it"),
         ("version_exists", "bump the version in mod.toml"),
         ("version_not_greater", "bump the version in mod.toml"),
     ] {

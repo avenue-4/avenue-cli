@@ -26,7 +26,7 @@ const SOURCE_SKIP_FILES: &[&str] = &[".DS_Store"];
 pub const SOURCE_ARCHIVE_MAX: usize = 64 * 1024 * 1024;
 const README_LOCALES: &[&str] = &["en", "pt-BR", "es", "de", "ru", "zh-CN"];
 const SERVER_SCORE_NOTE: &str =
-    "Note: Official Avenue Quality Score (0-100) is always computed by the server during build & analysis.";
+    "Note: Official Avenue Quality Score (0-100) is always computed by the server when it checks the upload.";
 const BUILD_WAIT_LIMIT: Duration = Duration::from_secs(3600);
 const BUILD_POLL_RETRIES: u32 = 3;
 const BUILD_DONE: &[&str] = &[
@@ -643,7 +643,7 @@ pub fn error_code(answer: &Json) -> String {
 pub fn conflict_hint(code: &str, plan_id: &str, version: &str) -> Option<String> {
     match code {
         "build_in_progress" => Some(format!(
-            "a build of {plan_id} is still running; wait for it to finish (it shows on the build page), then run `avenue mod publish` again"
+            "the upload of {plan_id} is still being checked; wait for it to finish (it shows on its check page), then run `avenue mod publish` again"
         )),
         "version_exists" => Some(format!(
             "{plan_id} {version} is already published and frozen: bump the version in mod.toml"
@@ -744,19 +744,19 @@ pub fn wait_for_build(registry: &str, token: &str, build_id: &str, interval: Dur
             Err(e) => {
                 misses += 1;
                 if misses >= BUILD_POLL_RETRIES {
-                    eprintln!("{e}; the build goes on without the CLI: see its page for the outcome.");
+                    eprintln!("{e}; the check goes on without the CLI: see its page for the outcome.");
                     return 1;
                 }
             }
             Ok((status, build)) => {
                 misses = 0;
                 if status != 200 {
-                    eprintln!("Cannot follow build {build_id}: {}", error_text(status, &build));
+                    eprintln!("Cannot follow check {build_id}: {}", error_text(status, &build));
                     return 1;
                 }
                 let state = str_of(&build, "status").to_lowercase();
                 if last.as_deref() != Some(&state) {
-                    println!("Build {build_id}: {}", build_state(&state));
+                    println!("Check {build_id}: {}", build_state(&state));
                     let _ = std::io::stdout().flush();
                     last = Some(state.clone());
                 }
@@ -765,7 +765,7 @@ pub fn wait_for_build(registry: &str, token: &str, build_id: &str, interval: Dur
                 }
                 if Instant::now() > deadline {
                     eprintln!(
-                        "Build {build_id} is still {} after {} minutes; the build page shows when it ends.",
+                        "Check {build_id} is still {} after {} minutes; its page shows when it ends.",
                         if state.is_empty() { "running" } else { &state },
                         BUILD_WAIT_LIMIT.as_secs() / 60
                     );
@@ -781,7 +781,7 @@ pub fn wait_for_build(registry: &str, token: &str, build_id: &str, interval: Dur
     };
     if state == "pending_review" {
         println!(
-            "Build finished; {} {} is waiting for review by the registry moderators.{mod_url}",
+            "Checks passed; {} {} is waiting for review by the registry moderators.{mod_url}",
             plan.mod_id, plan.version
         );
         return 0;
@@ -791,17 +791,17 @@ pub fn wait_for_build(registry: &str, token: &str, build_id: &str, interval: Dur
             "" => error_text(200, &build),
             e => e.to_owned(),
         };
-        eprintln!("Build {build_id} {}: {why}", build_state(&state).to_lowercase());
+        eprintln!("Check {build_id} {}: {why}", build_state(&state).to_lowercase());
         let log = str_of(&build, "log");
         if !log.trim().is_empty() {
-            eprintln!("Build log (last {LOG_TAIL_LINES} lines):");
+            eprintln!("Check log (last {LOG_TAIL_LINES} lines):");
             eprintln!("{}", log_tail(log, LOG_TAIL_LINES));
         }
         if !str_of(&build, "log_url").is_empty() {
-            eprintln!("Build log: {}", str_of(&build, "log_url"));
+            eprintln!("Check log: {}", str_of(&build, "log_url"));
         }
         eprintln!(
-            "A failed build does not take the version: fix the problem and run `avenue mod publish` again with the same version ({}).",
+            "A failed check does not take the version: fix the problem and run `avenue mod publish` again with the same version ({}).",
             plan.version
         );
         return 1;
@@ -1041,7 +1041,10 @@ pub fn cmd_publish(root: &Path, opts: &Options) -> i32 {
                 );
                 return 0;
             }
-            eprintln!("The registry did not queue a build: {}", error_text(status, &published));
+            eprintln!(
+                "The registry did not accept the upload: {}",
+                error_text(status, &published)
+            );
             return 1;
         }
     };
@@ -1049,15 +1052,12 @@ pub fn cmd_publish(root: &Path, opts: &Options) -> i32 {
         "" => format!("{registry}/builds/{build_id}"),
         u => u.to_owned(),
     };
-    println!(
-        "Build {build_id} queued for {} {}: {build_url}",
-        plan.mod_id, plan.version
-    );
+    println!("Uploaded {} {}; checking it: {build_url}", plan.mod_id, plan.version);
     if !str_of(&published, "mod_url").is_empty() {
         println!("Mod page: {}", str_of(&published, "mod_url"));
     }
     if !opts.wait.unwrap_or_else(registry::interactive) {
-        println!("Not waiting for the build: follow it at {build_url}");
+        println!("Not waiting for the checks: follow them at {build_url}");
         return 0;
     }
     let interval = published
@@ -1171,7 +1171,7 @@ mod tests {
     #[test]
     fn conflict_codes_have_clear_messages() {
         let hint = |c| conflict_hint(c, "orbit", "1.0.0").unwrap();
-        assert!(hint("build_in_progress").contains("still running; wait for it"));
+        assert!(hint("build_in_progress").contains("still being checked; wait for it"));
         assert!(hint("version_exists").contains("bump the version in mod.toml"));
         assert!(hint("version_not_greater").contains("bump the version in mod.toml"));
         assert!(conflict_hint("other", "a", "b").is_none());
