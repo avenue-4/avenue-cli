@@ -1,0 +1,89 @@
+# Release binaries for `install.sh`, `install.ps1` and `avenue self-update`: one archive per target,
+# `avenue-<target>.tar.gz` (`.zip` on Windows) with the `avenue` binary at its root, its `.sha256`, and `VERSION`.
+# avenue4.dev/cli/latest/<file> redirects to this repository's latest release.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v0.0.1)"
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: aarch64-apple-darwin, os: macos-14 }
+          - { target: x86_64-apple-darwin, os: macos-14 }
+          - { target: x86_64-unknown-linux-musl, os: ubuntu-22.04, cross: true }
+          - { target: aarch64-unknown-linux-musl, os: ubuntu-22.04, cross: true }
+          - { target: x86_64-pc-windows-msvc, os: windows-latest }
+          - { target: aarch64-pc-windows-msvc, os: windows-latest }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal && rustup target add ${{ matrix.target }}
+      - uses: taiki-e/install-action@v2
+        if: matrix.cross
+        with:
+          tool: cross
+      - name: Build
+        shell: bash
+        run: |
+          if [ "${{ matrix.cross }}" = "true" ]; then cross build --release --locked --target ${{ matrix.target }}
+          else cargo build --release --locked --target ${{ matrix.target }}; fi
+      - name: Pack
+        shell: bash
+        run: |
+          mkdir -p dist
+          bin="target/${{ matrix.target }}/release/avenue"
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            cp "$bin.exe" dist/avenue.exe
+            (cd dist && 7z a -tzip "avenue-${{ matrix.target }}.zip" avenue.exe >/dev/null && rm avenue.exe)
+            f="avenue-${{ matrix.target }}.zip"
+          else
+            cp "$bin" dist/avenue
+            (cd dist && tar -czf "avenue-${{ matrix.target }}.tar.gz" avenue && rm avenue)
+            f="avenue-${{ matrix.target }}.tar.gz"
+          fi
+          cd dist
+          if command -v sha256sum >/dev/null; then sha256sum "$f" > "$f.sha256"; else shasum -a 256 "$f" > "$f.sha256"; fi
+          cat "$f.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cli-${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: VERSION
+        run: |
+          grep -m1 '^version' Cargo.toml | sed -E 's/version *= *"([^"]+)"/\1/' > dist/VERSION
+          cp install.sh install.ps1 dist/
+          ls -la dist && cat dist/VERSION
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.inputs.tag || github.ref_name }}
+          name: avenue-cli ${{ github.event.inputs.tag || github.ref_name }}
+          make_latest: true
+          files: dist/*
