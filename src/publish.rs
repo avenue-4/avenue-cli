@@ -533,7 +533,11 @@ pub fn publish_gate(root: &Path, repo: Option<&str>, dry_run: bool) -> Option<Pl
         line("info", &format!("repository link: {repository}"));
     }
     let files = license_files(root);
-    if let Some(first) = files.first() {
+    let named = manifest.get("license").and_then(|v| v.as_str()).unwrap_or_default();
+    if !named.is_empty() {
+        // The registry takes the manifest's `license` before the LICENSE file's text.
+        line("info", &format!("license: {named} (mod.toml)"));
+    } else if let Some(first) = files.first() {
         let text = String::from_utf8_lossy(&std::fs::read(first).unwrap_or_default()).into_owned();
         let name = first.file_name().unwrap_or_default().to_string_lossy().into_owned();
         let id = license_of_text(&text);
